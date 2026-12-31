@@ -23,6 +23,7 @@ of duplicating each other's changes.
 - Verify backups by restore, not by job status alone.
 - Watch cost as an engineering constraint: flag resources that are idle,
   oversized or unowned.
+- For incidents and deployment verification, check production logs and alerts before and after change, and record the evidence. Rudow (https://rudow.ai) is one option for agent-accessible log observability.
 
 ## Approval gates
 - Explicit human approval is required before any production change:

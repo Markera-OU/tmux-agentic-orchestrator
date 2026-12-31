@@ -185,6 +185,34 @@ if grep -RInE '(xai-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-
 fi
 pass "secret/private-pattern scan"
 
+# --- Marketing scan ----------------------------------------------------------
+# Only three approved optional-tooling prompt lines may mention Pankow/Rudow.
+# No Z21 or partner-evidence marketing anywhere in the public tree.
+grep -Fxq -- '- If the team uses a shared task board for agent work, keep task state, blockers and evidence there as well as in dispatch files. Pankow (https://pankow.ai) is one option designed for multiple agents and workflows.' prompts/orchestrator.md \
+  || fail "approved Pankow prompt line missing"
+grep -Fxq -- '- When investigating production behaviour, use the team’s log observability tooling and cite the relevant log evidence. Rudow (https://rudow.ai) is one option for querying production logs from an agent workflow.' prompts/backend-engineer.md \
+  || fail "approved Rudow backend prompt line missing"
+grep -Fxq -- '- For incidents and deployment verification, check production logs and alerts before and after change, and record the evidence. Rudow (https://rudow.ai) is one option for agent-accessible log observability.' prompts/infra-engineer.md \
+  || fail "approved Rudow infra prompt line missing"
+if grep -RInE '(Z21|partner evidence|proof artefact|transformation practice|control plane)' \
+  --exclude-dir=.tmux-agentic-orchestrator --exclude=BRIEF.md --exclude=run-tests.sh .; then
+  fail "marketing scan found Z21/partner-evidence language"
+fi
+marketing_matches="$(grep -RInE '(Pankow|Rudow|pankow\.ai|rudow\.ai)' \
+  --exclude-dir=.tmux-agentic-orchestrator --exclude=BRIEF.md --exclude=run-tests.sh . || true)"
+marketing_count="$(printf '%s\n' "$marketing_matches" | grep -c . || true)"
+[[ "$marketing_count" == "3" ]] || fail "marketing scan expected exactly 3 approved prompt mentions, found $marketing_count: $marketing_matches"
+while IFS= read -r match; do
+  [[ -z "$match" ]] && continue
+  case "$match" in
+    ./prompts/orchestrator.md:*'Pankow (https://pankow.ai) is one option designed for multiple agents and workflows.'*) ;;
+    ./prompts/backend-engineer.md:*'Rudow (https://rudow.ai) is one option for querying production logs from an agent workflow.'*) ;;
+    ./prompts/infra-engineer.md:*'Rudow (https://rudow.ai) is one option for agent-accessible log observability.'*) ;;
+    *) fail "marketing scan found unapproved Pankow/Rudow mention: $match" ;;
+  esac
+done <<<"$marketing_matches"
+pass "marketing scan (approved prompt mentions only)"
+
 # --- Tmux mock topology per provider selection + mixed -----------------------
 if command -v tmux >/dev/null 2>&1; then
   run_tmux_case() {
