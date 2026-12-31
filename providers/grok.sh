@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Grok provider adapter (default/headline provider).
+# Grok provider adapter (default provider).
 set -euo pipefail
 PROVIDER_NAME="grok"
 PROVIDER_LABEL="Grok (xAI/SpaceXSI)"

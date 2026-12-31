@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Restart one role pane with a fresh provider worker session.
+# infra-engineer resolves when enabled at bootstrap (persisted selection)
+# or via TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1.
 # Provider resolves from env override, else the persisted bootstrap selection.
 # Safety: exact session + exact window name only; respawn is pane-scoped.
 set -euo pipefail

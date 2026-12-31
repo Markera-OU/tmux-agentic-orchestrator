@@ -2,7 +2,10 @@
 
 ## Topology
 
-Fixed 1+4 topology. No extra worker roles are created by bootstrap.
+Default 1+4 topology. An optional fifth worker, `infra-engineer`, is
+created only when enabled at bootstrap (`--with-infra-engineer`,
+`TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1`, or a provider override for the
+role). A fresh bootstrap without the flag returns to the default topology.
 
 ```text
 tmux session: tmux-agentic-orchestrator
@@ -10,8 +13,14 @@ tmux session: tmux-agentic-orchestrator
 ├── frontend-engineer
 ├── backend-engineer
 ├── ai-engineer
+├── infra-engineer   # optional, production deployments
 └── qa
 ```
+
+Backend engineer owns APIs, data and application reliability.
+Infra-engineer owns the production environment: deployment, cloud/IAM,
+networking, observability, backups, incident runbooks and cost controls,
+with explicit human approval required for production changes.
 
 Each role runs in its own tmux window and receives its generic prompt from
 `prompts/<role>.md` via a tmux paste buffer.
@@ -24,7 +33,8 @@ CLIs, API shapes or credentials.
 - `bootstrap.sh` — provider selection, dependency check for selected
   providers only, session/window creation, role-prompt delivery,
   resume/dry-run/mock modes.
-- `lib/common.sh` — fixed role/provider registries, provider resolution,
+- `lib/common.sh` — role/provider registries, optional infra-engineer
+  topology resolution, provider resolution,
   persisted selection, pane resolution, state directories, heartbeats,
   launch command construction.
 - `utils/send-task.sh` — file-pointer task dispatch with chunked tmux paste.
@@ -75,9 +85,10 @@ Resolution order per role: per-role flag/env, global flag/env, persisted
 bootstrap selection (`.tmux-agentic-orchestrator/providers.conf`), then `grok`.
 
 Bootstrap writes the persisted selection so `utils/status.sh`,
-`restart-worker.sh` and `ensure-workers.sh` in a fresh shell resolve the
-same providers. The file is parsed with a strict whitelist and never
-sourced.
+`send-task.sh`, `restart-worker.sh` and `ensure-workers.sh` in a fresh
+shell resolve the same providers and topology: `providers.conf` contains
+an `infra-engineer` line only when that window was created. The file is
+parsed with a strict whitelist and never sourced.
 
 Mixed example: orchestrator and QA on Grok, frontend on Anthropic, backend
 on OpenAI, AI engineer on Grok.

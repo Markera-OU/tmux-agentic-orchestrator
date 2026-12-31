@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Provider-neutral core configuration for tmux-agentic-orchestrator.
-# Fixed topology: one orchestrator and exactly four workers.
+# Default topology: one orchestrator and four workers. An optional
+# infra-engineer fifth worker can be enabled for production deployments.
 # Grok is the default provider; Anthropic, OpenAI and mock are adapters.
 
 ORCH_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,10 +11,45 @@ STATE_DIR="${TMUX_AGENTIC_ORCH_STATE_DIR:-$ORCH_ROOT/.tmux-agentic-orchestrator}
 PROMPTS_DIR="$ORCH_ROOT/prompts"
 PROVIDERS_DIR="$ORCH_ROOT/providers"
 
-ROLES=("orchestrator" "frontend-engineer" "backend-engineer" "ai-engineer" "qa")
-WORKERS=("frontend-engineer" "backend-engineer" "ai-engineer" "qa")
+BASE_ROLES=("orchestrator" "frontend-engineer" "backend-engineer" "ai-engineer" "qa")
+BASE_WORKERS=("frontend-engineer" "backend-engineer" "ai-engineer" "qa")
+ALL_ROLES=("orchestrator" "frontend-engineer" "backend-engineer" "ai-engineer" "infra-engineer" "qa")
+ALL_WORKERS=("frontend-engineer" "backend-engineer" "ai-engineer" "infra-engineer" "qa")
 PROVIDERS=("grok" "anthropic" "openai" "mock")
 DEFAULT_PROVIDER="grok"
+
+provider_config_file() { echo "$STATE_DIR/providers.conf"; }
+
+# Optional infra-engineer resolution: explicit env flag wins; a per-role
+# provider override for infra-engineer implies enabling it; otherwise the
+# persisted bootstrap selection decides (providers.conf contains an
+# infra-engineer line only when bootstrap created that window), so
+# status/send-task/restart/ensure in a fresh shell match the session.
+infra_engineer_enabled() {
+  case "${TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER:-}" in
+    1|true|yes|on) return 0 ;;
+    0|false|no|off) return 1 ;;
+  esac
+  [[ -n "${TMUX_AGENTIC_ORCH_PROVIDER_INFRA_ENGINEER:-}" ]] && return 0
+  local file; file="$(provider_config_file)"
+  [[ -f "$file" ]] && grep -q '^infra-engineer=' "$file"
+}
+
+if infra_engineer_enabled; then
+  ROLES=("${ALL_ROLES[@]}")
+  WORKERS=("${ALL_WORKERS[@]}")
+else
+  ROLES=("${BASE_ROLES[@]}")
+  WORKERS=("${BASE_WORKERS[@]}")
+fi
+
+topology_label() {
+  if infra_engineer_enabled; then
+    echo "1 orchestrator + 5 workers (including optional infra-engineer)"
+  else
+    echo "1 orchestrator + 4 workers"
+  fi
+}
 
 role_label() {
   case "$1" in
@@ -21,6 +57,7 @@ role_label() {
     frontend-engineer) echo "Frontend engineer" ;;
     backend-engineer) echo "Backend engineer" ;;
     ai-engineer) echo "AI engineer" ;;
+    infra-engineer) echo "Infrastructure engineer" ;;
     qa) echo "QA" ;;
     *) return 1 ;;
   esac
@@ -38,6 +75,12 @@ is_worker() {
   return 1
 }
 
+is_known_role() {
+  local candidate="$1" role
+  for role in "${ALL_ROLES[@]}"; do [[ "$role" == "$candidate" ]] && return 0; done
+  return 1
+}
+
 is_provider() {
   local candidate="$1" provider
   for provider in "${PROVIDERS[@]}"; do [[ "$provider" == "$candidate" ]] && return 0; done
@@ -50,8 +93,6 @@ role_provider_env_name() {
   local role="$1"
   printf 'TMUX_AGENTIC_ORCH_PROVIDER_%s' "$(printf '%s' "$role" | tr 'a-z-' 'A-Z_')"
 }
-
-provider_config_file() { echo "$STATE_DIR/providers.conf"; }
 
 # Persisted selection written by bootstrap, so status/restart/ensure in a
 # fresh shell resolve the same providers. Parsed with a strict whitelist;
@@ -96,7 +137,7 @@ validate_provider_selection() {
   done
 }
 
-# Unique providers across the five roles, in role order.
+# Unique providers across the active roles, in role order.
 selected_providers() {
   local role provider seen=" "
   for role in "${ROLES[@]}"; do
@@ -139,8 +180,9 @@ launch_command_for_role() {
   local role="$1" provider env_name
   provider="$(provider_for_role "$role")"
   env_name="$(role_provider_env_name "$role")"
-  printf 'cd %q && TMUX_AGENTIC_ORCH_ROLE=%q TMUX_AGENTIC_ORCH_SESSION=%q TMUX_AGENTIC_ORCH_STATE_DIR=%q TMUX_AGENTIC_ORCH_PROVIDER=%q %s=%q %q launch %q' \
-    "$WORKER_DIR" "$role" "$SESSION_NAME" "$STATE_DIR" "$provider" \
+  local infra_flag=0; infra_engineer_enabled && infra_flag=1
+  printf 'cd %q && TMUX_AGENTIC_ORCH_ROLE=%q TMUX_AGENTIC_ORCH_SESSION=%q TMUX_AGENTIC_ORCH_STATE_DIR=%q TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=%q TMUX_AGENTIC_ORCH_MOCK=%q TMUX_AGENTIC_ORCH_PROVIDER=%q %s=%q %q launch %q' \
+    "$WORKER_DIR" "$role" "$SESSION_NAME" "$STATE_DIR" "$infra_flag" "${TMUX_AGENTIC_ORCH_MOCK:-0}" "$provider" \
     "$env_name" "$provider" "$(adapter_path "$provider")" "$role"
 }
 

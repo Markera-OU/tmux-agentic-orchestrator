@@ -25,7 +25,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-ROLES = {"orchestrator", "frontend-engineer", "backend-engineer", "ai-engineer", "qa"}
+ROLES = {"orchestrator", "frontend-engineer", "backend-engineer", "ai-engineer", "infra-engineer", "qa"}
 PROVIDERS = {"grok", "anthropic", "openai", "mock"}
 
 # API fallback configuration per provider. Model defaults are only set where

@@ -1,6 +1,6 @@
 # Synthetic demo
 
-Runs the fixed 1+4 topology, provider selection, dispatch and status
+Runs the default 1+4 topology, provider selection, dispatch and status
 without a live provider key.
 
 ## Mock demo (default shape, no key or CLI)
@@ -39,6 +39,23 @@ TMUX_AGENTIC_ORCH_MOCK=1 ./bootstrap.sh --no-attach \
 For live mixed execution, install each selected provider's official CLI or
 set its API key/model environment variables, then run the same bootstrap
 without `TMUX_AGENTIC_ORCH_MOCK=1`. Bootstrap checks only the selected providers.
+
+## Optional infra-engineer demo
+
+Production deployments can add the infra-engineer fifth worker:
+
+```bash
+./bootstrap.sh --mock --no-attach --with-infra-engineer
+./utils/status.sh   # six roles, including infra-engineer
+./utils/send-task.sh infra-engineer "Synthetic demo: describe a deployment rollback checklist and save evidence under .tmux-agentic-orchestrator/artifacts/."
+./restart-worker.sh infra-engineer
+./ensure-workers.sh
+```
+
+The topology is persisted in the state directory, so the utility scripts
+above resolve infra-engineer in a fresh shell without repeating the flag.
+Without `--with-infra-engineer`, bootstrap creates the default five
+windows and `infra-engineer` is not dispatchable.
 
 Expected result:
 

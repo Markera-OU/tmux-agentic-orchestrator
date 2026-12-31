@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Dispatch a task to one of the four workers via a dispatch file + pointer.
+# Dispatch a task to one of the active workers via a dispatch file + pointer.
+# infra-engineer is dispatchable when enabled at bootstrap (persisted) or
+# via TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1.
 # Long task bodies never travel inline through tmux paste.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -44,8 +46,8 @@ POINTER="Task: read $FILE and execute it. Report back with evidence when done."
 offset=0
 while [[ "$offset" -lt "${#POINTER}" ]]; do
   chunk="${POINTER:$offset:300}"
-  printf '%s' "$chunk" | tmux load-buffer -b grok-orch-task -
-  tmux paste-buffer -b grok-orch-task -t "$PANE" -d
+  printf '%s' "$chunk" | tmux load-buffer -b tmux-agentic-orch-task -
+  tmux paste-buffer -b tmux-agentic-orch-task -t "$PANE" -d
   sleep 0.2
   offset=$((offset + 300))
 done

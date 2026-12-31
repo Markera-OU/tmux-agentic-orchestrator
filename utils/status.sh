@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Status/heartbeat sweep for the fixed 1+4 topology.
+# Status/heartbeat sweep for the active topology (1+4 by default, 1+5
+# with the optional infra-engineer; resolved from env/persisted selection).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=../lib/common.sh

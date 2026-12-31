@@ -4,15 +4,33 @@ A barebones tmux multi-agent orchestrator with a provider-neutral core and
 provider adapters. **Grok is the default provider**; Anthropic, OpenAI and a
 deterministic mock are also supported, globally or per role.
 
-Topology is fixed: **one orchestrator and exactly four workers**.
+Default topology: **one orchestrator and four workers**. An optional
+fifth worker, `infra-engineer`, can be added for production deployments
+where infrastructure is a distinct failure domain from application code.
 
 | tmux window | Role |
 |---|---|
 | `orchestrator` | Plans, dispatches, monitors, validates |
 | `frontend-engineer` | UI, accessibility, browser behaviour |
-| `backend-engineer` | APIs, data, infrastructure, reliability |
+| `backend-engineer` | APIs, data, application reliability |
 | `ai-engineer` | Models, agents, evaluation, safety |
+| `infra-engineer` | Optional: deployment, cloud/IAM, networking, observability, backups, incident runbooks, cost controls |
 | `qa` | Test strategy, verification, release evidence |
+
+Enable the optional worker at bootstrap:
+
+```bash
+./bootstrap.sh --with-infra-engineer
+# or
+TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1 ./bootstrap.sh
+```
+
+The selection is persisted in the state directory, so `status.sh`,
+`send-task.sh`, `restart-worker.sh` and `ensure-workers.sh` in a fresh
+shell resolve the same topology. A provider override for the role
+(`--provider-for infra-engineer=...`) also enables it. Production
+changes require explicit human approval; see
+[`prompts/infra-engineer.md`](prompts/infra-engineer.md).
 
 Each role runs in its own tmux window with a role prompt from `prompts/`.
 The orchestrator dispatches task files to workers, workers write their
@@ -65,7 +83,7 @@ or invoke scripts through Bash, for example `bash bootstrap.sh --dry-run`.
 ## First run: mock demo
 
 Start here. The mock demo needs no provider CLI or API key and proves the
-1+4 topology, dispatch, status and evidence loop.
+default 1+4 topology, dispatch, status and evidence loop.
 
 ```bash
 # Inspect dependencies and the exact session plan without changing anything
@@ -120,6 +138,7 @@ Useful bootstrap options:
 ./bootstrap.sh --help
 ./bootstrap.sh --no-attach                  # create session, do not attach
 ./bootstrap.sh --resume                     # show status and attach to existing session
+./bootstrap.sh --with-infra-engineer        # add optional infra-engineer worker
 ./bootstrap.sh --session my-team            # custom tmux session name
 ./bootstrap.sh --dir /path/to/your/project  # working directory for every role
 ```
@@ -229,6 +248,8 @@ real keys, and never paste them into prompts, tasks or artefacts.
 | `TMUX_AGENTIC_ORCH_DIR` | Working directory for every role |
 | `TMUX_AGENTIC_ORCH_STATE_DIR` | Runtime state directory; default `.tmux-agentic-orchestrator/` |
 | `TMUX_AGENTIC_ORCH_MOCK=1` | Force mock execution for selected providers |
+| `TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1` | Enable the optional infra-engineer worker |
+| `TMUX_AGENTIC_ORCH_PROVIDER_INFRA_ENGINEER` | Provider for infra-engineer; setting it also enables the role |
 | `XAI_API_KEY` | Grok API fallback key |
 | `GROK_MODEL` | Grok API model; optional, default `grok-4.7` |
 | `ANTHROPIC_API_KEY` | Anthropic API fallback key |
@@ -292,6 +313,7 @@ the box:
 - [`prompts/frontend-engineer.md`](prompts/frontend-engineer.md)
 - [`prompts/backend-engineer.md`](prompts/backend-engineer.md)
 - [`prompts/ai-engineer.md`](prompts/ai-engineer.md)
+- [`prompts/infra-engineer.md`](prompts/infra-engineer.md) (optional worker)
 - [`prompts/qa.md`](prompts/qa.md)
 
 Adapt them to your codebase, standards and approval rules before live use:
@@ -375,7 +397,8 @@ the provider's interactive CLI route for tool use and file editing.
 
 Tests cover shell syntax, adapter capability contracts, bootstrap dry-run
 for each provider, per-role mixed providers, missing-provider failure,
-mock tmux topology for each provider selection, dispatch/status/restart/
+mock tmux topology for each provider selection, the default five-pane and
+optional infra-engineer six-pane topologies, dispatch/status/restart/
 ensure, and a secret-pattern scan.
 
 ## Architecture

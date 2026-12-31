@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Bootstrap tmux-agentic-orchestrator: exactly one orchestrator + four workers.
+# Bootstrap tmux-agentic-orchestrator: one orchestrator + four workers by
+# default, plus an optional infra-engineer fifth worker (--with-infra-engineer).
 #
 # Windows:
 #   orchestrator       plans, dispatches, monitors, validates
 #   frontend-engineer  UI, accessibility, browser behaviour
-#   backend-engineer   APIs, data, infrastructure, reliability
+#   backend-engineer   APIs, data, application reliability
+#   infra-engineer     optional: deployment, cloud/IAM, networking,
+#                      observability, backups, incidents, cost controls
 #   ai-engineer        models, agents, evaluation, safety
 #   qa                 test strategy, verification, release evidence
 #
 # Provider-neutral core with provider adapters (providers/*.sh). Grok is the
-# default/headline provider; Anthropic, OpenAI and mock are also supported,
+# default provider; Anthropic, OpenAI and mock are also supported,
 # globally or per role.
 #
 # Dependency policy: detect and list missing components first, checking only
@@ -38,6 +41,11 @@ Options:
                           --provider-for frontend-engineer=anthropic
                           --provider-for qa=grok
   --mock                  Shorthand for --provider mock
+  --with-infra-engineer   Add the optional infra-engineer fifth worker
+                          (deployment, cloud/IAM, networking, observability,
+                          backups, incident runbooks, cost controls)
+  --without-infra-engineer
+                          Force the default four-worker topology
   --dry-run               Print dependency and tmux plan; change nothing
   --no-attach             Create the session and exit without attaching
   --resume                Show existing session status and attach
@@ -51,6 +59,8 @@ Environment:
   TMUX_AGENTIC_ORCH_PROVIDER                  Global provider (same values as --provider)
   TMUX_AGENTIC_ORCH_PROVIDER_<ROLE>           Per-role provider, e.g.
                                       TMUX_AGENTIC_ORCH_PROVIDER_FRONTEND_ENGINEER=anthropic
+  TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1     Enable the optional infra-engineer
+                                      worker (same as --with-infra-engineer)
   XAI_API_KEY / GROK_MODEL            Grok API fallback (model default: grok-4.7)
   ANTHROPIC_API_KEY / ANTHROPIC_MODEL Anthropic API fallback (model required)
   OPENAI_API_KEY / OPENAI_MODEL       OpenAI API fallback (model required)
@@ -71,14 +81,27 @@ while [[ $# -gt 0 ]]; do
       assignment="${2:?--provider-for needs ROLE=PROVIDER}"
       role_part="${assignment%%=*}"
       provider_part="${assignment#*=}"
-      if [[ "$assignment" != *=* ]] || ! is_role "$role_part"; then
-        echo "ERROR: --provider-for expects ROLE=PROVIDER with ROLE one of: ${ROLES[*]}" >&2
+      if [[ "$assignment" != *=* ]] || ! is_known_role "$role_part"; then
+        echo "ERROR: --provider-for expects ROLE=PROVIDER with ROLE one of: ${ALL_ROLES[*]}" >&2
         exit 2
       fi
       env_name="$(role_provider_env_name "$role_part")"
       export "$env_name=$provider_part"
+      # A provider override for the optional role implies enabling it.
+      if [[ "$role_part" == "infra-engineer" ]]; then
+        export TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1
+        ROLES=("${ALL_ROLES[@]}"); WORKERS=("${ALL_WORKERS[@]}")
+      fi
       shift 2 ;;
     --mock) TMUX_AGENTIC_ORCH_PROVIDER="mock"; export TMUX_AGENTIC_ORCH_PROVIDER; shift ;;
+    --with-infra-engineer)
+      export TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1
+      ROLES=("${ALL_ROLES[@]}"); WORKERS=("${ALL_WORKERS[@]}")
+      shift ;;
+    --without-infra-engineer)
+      export TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=0
+      ROLES=("${BASE_ROLES[@]}"); WORKERS=("${BASE_WORKERS[@]}")
+      shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --no-attach) ATTACH=0; shift ;;
     --resume) RESUME=1; shift ;;
@@ -90,6 +113,14 @@ while [[ $# -gt 0 ]]; do
     *) echo "ERROR: unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
+
+# A fresh bootstrap is opt-in for infra-engineer: ignore any persisted
+# topology from an earlier session unless the flag/env/provider override
+# asked for it. --resume keeps the persisted topology so status matches.
+if [[ "$RESUME" != "1" && -z "${TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER:-}" && -z "${TMUX_AGENTIC_ORCH_PROVIDER_INFRA_ENGINEER:-}" ]]; then
+  export TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=0
+  ROLES=("${BASE_ROLES[@]}"); WORKERS=("${BASE_WORKERS[@]}")
+fi
 
 export TMUX_AGENTIC_ORCH_SESSION="$SESSION_NAME" TMUX_AGENTIC_ORCH_DIR="$WORKER_DIR" TMUX_AGENTIC_ORCH_STATE_DIR="$STATE_DIR"
 validate_provider_selection
@@ -170,7 +201,7 @@ check_dependencies() {
     fi
   done
 
-  # Check only the providers actually selected across the five roles.
+  # Check only the providers actually selected across the active roles.
   local provider check_output
   while IFS= read -r provider; do
     if check_output="$("$(adapter_path "$provider")" check 2>&1)"; then
@@ -243,11 +274,11 @@ print_plan() {
   echo "  Session: $SESSION_NAME"
   echo "  Working directory: $WORKER_DIR"
   echo "  State directory: $STATE_DIR"
-  echo "  Topology: 1 orchestrator + 4 workers"
+  echo "  Topology: $(topology_label)"
   echo "  Default provider: grok (override with --provider / --provider-for)"
   local role
   for role in "${ROLES[@]}"; do
-    printf '    %-18s %-18s provider=%s\n' "$role" "$(role_label "$role")" "$(provider_for_role "$role")"
+    printf '    %-18s %-24s provider=%s\n' "$role" "$(role_label "$role")" "$(provider_for_role "$role")"
   done
 }
 
@@ -314,7 +345,7 @@ fi
 
 create_session
 echo
-log "Session '$SESSION_NAME' ready: orchestrator + frontend-engineer + backend-engineer + ai-engineer + qa"
+log "Session '$SESSION_NAME' ready: ${ROLES[*]}"
 echo "  Status: ./utils/status.sh"
 echo "  Dispatch: ./utils/send-task.sh qa \"Verify the demo\""
 echo "  Attach: tmux attach -t '$SESSION_NAME'"

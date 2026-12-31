@@ -106,6 +106,21 @@ grep -Eq "orchestrator[[:space:]].*provider=openai$" <<<"$out" || fail "env glob
 grep -Eq "qa[[:space:]].*provider=anthropic$" <<<"$out" || fail "env per-role provider"
 pass "per-role mixed providers (env)"
 
+# Optional infra-engineer: absent by default, present with flag/env/override.
+out="$(PATH="$tmpbin" ./bootstrap.sh --dry-run --mock --session tmux-agentic-orchestrator-test)"
+grep -q "infra-engineer" <<<"$out" && fail "infra-engineer must be absent by default"
+grep -q "Topology: 1 orchestrator + 4 workers" <<<"$out" || fail "default topology label"
+out="$(PATH="$tmpbin" ./bootstrap.sh --dry-run --mock --with-infra-engineer --session tmux-agentic-orchestrator-test)"
+grep -q "Topology: 1 orchestrator + 5 workers" <<<"$out" || fail "infra topology label"
+grep -Eq "^[[:space:]]+infra-engineer[[:space:]].*provider=mock$" <<<"$out" || fail "infra dry-run role"
+out="$(PATH="$tmpbin" TMUX_AGENTIC_ORCH_WITH_INFRA_ENGINEER=1 ./bootstrap.sh --dry-run --mock --session tmux-agentic-orchestrator-test)"
+grep -Eq "^[[:space:]]+infra-engineer[[:space:]]" <<<"$out" || fail "infra env enable"
+out="$(PATH="$tmpbin" ./bootstrap.sh --dry-run --provider grok --provider-for infra-engineer=openai --session tmux-agentic-orchestrator-test)"
+grep -Eq "^[[:space:]]+infra-engineer[[:space:]].*provider=openai$" <<<"$out" || fail "infra provider override implies enable"
+out="$(PATH="$tmpbin" TMUX_AGENTIC_ORCH_PROVIDER_INFRA_ENGINEER=anthropic ./bootstrap.sh --dry-run --provider grok --session tmux-agentic-orchestrator-test)"
+grep -Eq "^[[:space:]]+infra-engineer[[:space:]].*provider=anthropic$" <<<"$out" || fail "infra env provider override"
+pass "optional infra-engineer dry-run (flag/env/override)"
+
 # Invalid provider / role fail clearly.
 set +e
 bad_out="$(./bootstrap.sh --dry-run --provider nope 2>&1)"; bad_status=$?
@@ -185,10 +200,15 @@ if command -v tmux >/dev/null 2>&1; then
       > "/tmp/grok-orch-bootstrap-$label.log" 2>&1 \
       || { cat "/tmp/grok-orch-bootstrap-$label.log" >&2; fail "bootstrap $label"; }
 
-    local windows
+    local windows expected_windows="${EXPECTED_WINDOWS:-ai-engineer backend-engineer frontend-engineer orchestrator qa }"
     windows="$(tmux list-windows -t "$session" -F '#{window_name}' | sort | tr '\n' ' ')"
-    [[ "$windows" == "ai-engineer backend-engineer frontend-engineer orchestrator qa " ]] \
-      || fail "tmux windows $label: $windows"
+    [[ "$windows" == "$expected_windows" ]] \
+      || fail "tmux windows $label: $windows (expected: $expected_windows)"
+    local pane_count
+    pane_count="$(tmux list-panes -s -t "$session" -F '#{pane_id}' | wc -l | tr -d ' ')"
+    local expected_panes
+    expected_panes="$(printf '%s' "$expected_windows" | wc -w | tr -d ' ')"
+    [[ "$pane_count" == "$expected_panes" ]] || fail "tmux panes $label: $pane_count != $expected_panes"
     [[ -f "$state_dir/providers.conf" ]] || fail "providers.conf missing $label"
     echo "$session $state_dir"
   }
@@ -247,6 +267,54 @@ if command -v tmux >/dev/null 2>&1; then
   grep -q "backend-engineer present.*provider: openai" /tmp/grok-orch-ensure-test.log \
     || fail "ensure persisted provider"
   pass "restart and ensure-workers (persisted providers)"
+
+  # infra-engineer is not dispatchable in the default topology.
+  set +e
+  TMUX_AGENTIC_ORCH_SESSION="$session" TMUX_AGENTIC_ORCH_STATE_DIR="$state_dir" \
+    ./utils/send-task.sh infra-engineer "should fail" >/dev/null 2>&1
+  infra_reject_status=$?
+  set -e
+  [[ "$infra_reject_status" != "0" ]] || fail "infra dispatch must fail when not enabled"
+  pass "infra dispatch rejected in default topology"
+
+  tmux kill-session -t "$session" 2>/dev/null || true
+
+  # Optional infra-engineer topology: six panes, persisted resolution.
+  EXPECTED_WINDOWS="ai-engineer backend-engineer frontend-engineer infra-engineer orchestrator qa " \
+    read -r session state_dir <<<"$(EXPECTED_WINDOWS="ai-engineer backend-engineer frontend-engineer infra-engineer orchestrator qa " \
+      run_tmux_case infra --provider grok --with-infra-engineer \
+      --provider-for infra-engineer=openai)"
+  grep -qx "infra-engineer=openai" "$state_dir/providers.conf" || fail "infra persisted provider"
+  pass "tmux infra-engineer topology (six panes)"
+
+  # Fresh shell, no flag/env: persisted selection resolves infra.
+  TMUX_AGENTIC_ORCH_SESSION="$session" TMUX_AGENTIC_ORCH_STATE_DIR="$state_dir" ./utils/status.sh \
+    > /tmp/grok-orch-status-infra.log
+  grep -Eq "^infra-engineer[[:space:]]+openai[[:space:]]" /tmp/grok-orch-status-infra.log \
+    || fail "status infra provider (persisted)"
+  TMUX_AGENTIC_ORCH_SESSION="$session" TMUX_AGENTIC_ORCH_STATE_DIR="$state_dir" \
+    ./utils/send-task.sh infra-engineer "Synthetic test task: describe a rollback checklist." \
+    > /tmp/grok-orch-dispatch-infra.log
+  grep -q "Task dispatched to infra-engineer" /tmp/grok-orch-dispatch-infra.log || fail "infra dispatch output"
+  compgen -G "$state_dir/dispatches/dispatch-infra-engineer-*.md" >/dev/null || fail "infra dispatch file missing"
+  grep -q "Provider:.*openai" "$state_dir"/dispatches/dispatch-infra-engineer-*.md || fail "infra dispatch provider recorded"
+  sleep 1
+  infra_pane="$(tmux list-panes -s -t "$session" -F '#{pane_id} #{window_name}' | awk '$2=="infra-engineer"{print $1}')"
+  tmux capture-pane -t "$infra_pane" -p -S -40 > /tmp/grok-orch-infra-pane-test.log
+  grep -q "Task: read" /tmp/grok-orch-infra-pane-test.log || fail "infra pane dispatch pointer"
+  tr '\n' ' ' < /tmp/grok-orch-infra-pane-test.log | grep -Eq "selected provider:[[:space:]]+openai" || fail "infra pane provider"
+  pass "infra dispatch/status (persisted topology)"
+
+  TMUX_AGENTIC_ORCH_SESSION="$session" TMUX_AGENTIC_ORCH_STATE_DIR="$state_dir" TMUX_AGENTIC_ORCH_MOCK=1 \
+    TMUX_AGENTIC_ORCH_START_DELAY=0.5 ./restart-worker.sh infra-engineer \
+    > /tmp/grok-orch-restart-infra.log
+  grep -q "provider: openai" /tmp/grok-orch-restart-infra.log || fail "infra restart persisted provider"
+  grep -q "infra-engineer restarted" /tmp/grok-orch-restart-infra.log || fail "infra restart output"
+  TMUX_AGENTIC_ORCH_SESSION="$session" TMUX_AGENTIC_ORCH_STATE_DIR="$state_dir" TMUX_AGENTIC_ORCH_MOCK=1 \
+    ./ensure-workers.sh > /tmp/grok-orch-ensure-infra.log
+  grep -q "infra-engineer present.*provider: openai" /tmp/grok-orch-ensure-infra.log \
+    || fail "infra ensure persisted provider"
+  pass "infra restart and ensure-workers (persisted topology)"
 
   tmux kill-session -t "$session" 2>/dev/null || true
 else

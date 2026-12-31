@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Idempotently ensure the orchestrator and exactly four worker windows exist.
+# Idempotently ensure the orchestrator and active worker windows exist
+# (four by default, five with the optional infra-engineer).
 # Pane-scoped only: never kills processes or targets an unresolved pane.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
