@@ -1,0 +1,3 @@
+# Default owner for all files. Changes require maintainer review when
+# branch protection requires code-owner approval.
+* @tobbykuyinu

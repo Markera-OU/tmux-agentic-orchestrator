@@ -1,0 +1,123 @@
+# Architecture
+
+## Topology
+
+Fixed 1+4 topology. No extra worker roles are created by bootstrap.
+
+```text
+tmux session: tmux-agentic-orchestrator
+├── orchestrator
+├── frontend-engineer
+├── backend-engineer
+├── ai-engineer
+└── qa
+```
+
+Each role runs in its own tmux window and receives its generic prompt from
+`prompts/<role>.md` via a tmux paste buffer.
+
+## Provider-neutral core
+
+The core knows roles, panes, dispatch and state. It does not know provider
+CLIs, API shapes or credentials.
+
+- `bootstrap.sh` — provider selection, dependency check for selected
+  providers only, session/window creation, role-prompt delivery,
+  resume/dry-run/mock modes.
+- `lib/common.sh` — fixed role/provider registries, provider resolution,
+  persisted selection, pane resolution, state directories, heartbeats,
+  launch command construction.
+- `utils/send-task.sh` — file-pointer task dispatch with chunked tmux paste.
+- `utils/status.sh` — status/heartbeat sweep with provider per role.
+- `ensure-workers.sh` — idempotent missing-window recovery, pane-scoped only.
+- `restart-worker.sh` — pane-scoped restart for one exact role, using the
+  persisted provider selection.
+- `prompts/` — generic role prompts, provider-independent.
+
+## Provider adapters
+
+One repo, provider adapters. Separate provider forks would duplicate the
+core and drift; adapters keep bootstrap/dispatch/status/QA fixes in one
+place while Grok remains the default and headline route.
+
+```text
+providers/
+├── grok.sh       # default: Grok Build CLI, else Grok API fallback
+├── anthropic.sh  # Claude Code CLI, else Anthropic Messages API fallback
+├── openai.sh     # Codex CLI, else OpenAI Responses API fallback
+└── mock.sh       # deterministic local worker
+lib/adapter.sh    # shared contract implementation
+worker.py         # mock + chat-only streaming API fallback worker
+```
+
+Adapter contract: `providers/<name>.sh {capabilities|check|launch ROLE}`.
+
+Capability fields: provider, label, interactive CLI, API fallback, tool
+use, file editing, streaming, auth method, required/optional environment
+variables, check command, install hint.
+
+Route preference inside every adapter:
+
+1. Mock execution when the provider is `mock` or `TMUX_AGENTIC_ORCH_MOCK=1`.
+2. Official interactive CLI when installed (`grok`, `claude`, `codex`) for
+   tool-using, file-editing work in the tmux pane.
+3. Chat-only streaming API fallback in `worker.py`, key and model from the
+   environment. Anthropic/OpenAI require an explicit model variable; Grok
+   defaults to `grok-4.7` via `GROK_MODEL`.
+
+The API fallback must not silently gain shell/file execution. Tool hooks
+are a future extension point requiring explicit allowlists, human approval,
+audit logs and tests.
+
+## Provider selection
+
+Resolution order per role: per-role flag/env, global flag/env, persisted
+bootstrap selection (`.tmux-agentic-orchestrator/providers.conf`), then `grok`.
+
+Bootstrap writes the persisted selection so `utils/status.sh`,
+`restart-worker.sh` and `ensure-workers.sh` in a fresh shell resolve the
+same providers. The file is parsed with a strict whitelist and never
+sourced.
+
+Mixed example: orchestrator and QA on Grok, frontend on Anthropic, backend
+on OpenAI, AI engineer on Grok.
+
+## State and evidence
+
+Runtime state is local and gitignored:
+
+```text
+.tmux-agentic-orchestrator/
+├── providers.conf  # persisted provider per role
+├── dispatches/     # task files sent to workers
+├── artifacts/      # worker deliverables and evidence
+├── logs/           # local logs
+└── status/         # heartbeat JSON per role, including provider
+```
+
+Dispatch files are the source of truth for task bodies and record the
+worker's provider. Tmux paste carries only a pointer, avoiding truncation
+and terminal flooding.
+
+## Safety boundaries
+
+- Bootstrap checks only selected providers and lists missing components.
+- Installation of `tmux`/Python 3 is prompted by default; `--yes` is
+  explicit non-interactive consent; `--no-install` fails clearly;
+  `--dry-run` changes nothing; versions are verified after install.
+- Bootstrap never silently installs system packages and never runs remote
+  provider installers automatically. Provider CLIs are installed manually
+  from official docs, or the API fallback is used.
+- Secrets come from environment variables only and are never printed.
+- Restart/ensure operations resolve exact session/window/pane targets and
+  abort rather than targeting the current pane.
+- Private prompts, memory, state, reports, artifacts, MCP config, vendor
+  code and personal paths from the source repo are excluded.
+
+## Supported platforms
+
+- macOS with Homebrew for dependency installation.
+- Linux with `apt-get`, `dnf`, `pacman`, or `apk` for dependency installation.
+- Other platforms can run the scripts if `tmux`, Python 3 and the selected
+  provider routes are already available; bootstrap fails clearly when it
+  cannot install a missing component.
