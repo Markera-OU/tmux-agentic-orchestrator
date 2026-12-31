@@ -185,6 +185,46 @@ if grep -RInE '(xai-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-
 fi
 pass "secret/private-pattern scan"
 
+# --- Repeatable utils, artefacts and .env guidance ---------------------------
+grep -Fq 'Before repeating a manual sequence, check `utils/`' prompts/orchestrator.md || fail "orchestrator repeatable-utils guidance missing"
+grep -Fq 'dispatch workers to use it rather than repeating ad hoc commands' prompts/orchestrator.md || fail "orchestrator dispatch-utils guidance missing"
+for prompt in prompts/frontend-engineer.md prompts/backend-engineer.md prompts/ai-engineer.md prompts/infra-engineer.md prompts/qa.md; do
+  grep -Fq 'Check `utils/` before repeating a manual sequence' "$prompt" || fail "worker repeatable-utils guidance missing: $prompt"
+  grep -Fq 'flag it to the orchestrator with evidence' "$prompt" || fail "worker utils escalation guidance missing: $prompt"
+  grep -Fq 'Use `artefacts/` only for deliberate, reusable, non-sensitive data' "$prompt" || fail "worker artefacts guidance missing: $prompt"
+  grep -Fq 'git check-ignore .env' "$prompt" || fail "worker .env guidance missing: $prompt"
+done
+grep -Fq 'Use `artefacts/` for deliberate, reusable, non-sensitive data' prompts/orchestrator.md || fail "orchestrator artefacts guidance missing"
+grep -Fq 'git check-ignore .env' prompts/orchestrator.md || fail "orchestrator .env guidance missing"
+grep -Fq 'create or update a small tested utility in' README.md || fail "README repeatable-utils guidance missing"
+grep -Fq 'Contents of `artefacts/` are gitignored by default' README.md || fail "README artefacts gitignore guidance missing"
+grep -Fq 'git check-ignore .env' README.md || fail "README .env guidance missing"
+grep -Fq 'Repeatable manual sequences belong in small tested utilities' docs/architecture.md || fail "architecture repeatable-utils guidance missing"
+grep -Fq '`artefacts/` contents are gitignored by default' docs/architecture.md || fail "architecture artefacts guidance missing"
+grep -Fq 'git check-ignore .env' docs/architecture.md || fail "architecture .env guidance missing"
+grep -Fq 'Contents of `artefacts/` are gitignored by default' artefacts/README.md || fail "artefacts README gitignore guidance missing"
+grep -Fq 'git add -f artefacts/<reviewed-file>' artefacts/README.md || fail "artefacts README force-add guidance missing"
+grep -Fq 'Names and empty placeholders only' .env.example || fail ".env.example placeholder guidance missing"
+grep -Fxq '.env' .gitignore || fail ".gitignore missing .env"
+grep -Fxq '.env.*' .gitignore || fail ".gitignore missing .env.*"
+grep -Fxq '!.env.example' .gitignore || fail ".gitignore missing .env.example exception"
+grep -Fxq 'artefacts/*' .gitignore || fail ".gitignore missing artefacts contents"
+grep -Fxq '!artefacts/README.md' .gitignore || fail ".gitignore missing artefacts README exception"
+if command -v git >/dev/null 2>&1; then
+  ignore_tmp="$(mktemp -d)"
+  cp .gitignore "$ignore_tmp/.gitignore"
+  git -C "$ignore_tmp" init -q
+  git -C "$ignore_tmp" check-ignore -q .env || fail "git check-ignore .env"
+  git -C "$ignore_tmp" check-ignore -q .env.local || fail "git check-ignore .env.local"
+  git -C "$ignore_tmp" check-ignore -q nested/.env || fail "git check-ignore nested/.env"
+  git -C "$ignore_tmp" check-ignore -q artefacts/data.json || fail "git check-ignore artefacts/data.json"
+  git -C "$ignore_tmp" check-ignore -q artefacts/nested/data.json || fail "git check-ignore artefacts/nested/data.json"
+  if git -C "$ignore_tmp" check-ignore -q .env.example; then fail ".env.example must not be ignored"; fi
+  if git -C "$ignore_tmp" check-ignore -q artefacts/README.md; then fail "artefacts/README.md must not be ignored"; fi
+  rm -rf "$ignore_tmp"
+fi
+pass "repeatable utils, artefacts and .env guidance"
+
 # --- Marketing scan ----------------------------------------------------------
 # Only three approved optional-tooling prompt lines may mention Pankow/Rudow.
 # No Z21 or partner-evidence marketing anywhere in the public tree.

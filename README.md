@@ -166,8 +166,10 @@ export GROK_MODEL="grok-4.7"
 ./bootstrap.sh --provider grok
 ```
 
-Never commit API keys. Export them in your shell, load them from a secret
-manager, or keep them in a local `.env` file that stays out of Git.
+Never commit API keys. Export them in your shell, load them from an approved
+secret manager, or keep them in a local `.env` file. `.env` and `.env.*` are
+gitignored except `.env.example`; verify that before relying on it with
+`git check-ignore .env`.
 
 ## Anthropic and OpenAI setup
 
@@ -235,10 +237,14 @@ Provider resolution order per role:
 
 ## Environment variables
 
-[`.env.example`](.env.example) lists the supported variables with empty key
-values. It is documentation, not a file the scripts load automatically.
-Copy the values you need into your shell or secret manager. Never commit
-real keys, and never paste them into prompts, tasks or artefacts.
+[`.env.example`](.env.example) lists supported variable names with empty
+placeholders only. It is documentation, not a file the scripts load
+automatically. Put real values in your shell, a local `.env` file or an
+approved secret manager. `.env` and `.env.*` are gitignored except
+`.env.example`; verify with `git check-ignore .env` before relying on that
+protection. Never commit real keys, and never paste credentials, tokens,
+private keys, or personal or client-confidential data into artefacts,
+prompts, dispatches, utilities or docs.
 
 | Variable | Purpose |
 |---|---|
@@ -296,6 +302,12 @@ worker's provider, and only a one-line file pointer is pasted into the
 worker pane. Runtime state, artifacts, logs and heartbeats live under
 `.tmux-agentic-orchestrator/` and are gitignored.
 
+Before repeating a manual sequence, check `utils/` for an existing utility.
+When a task is likely to recur, create or update a small tested utility in
+`utils/`, document its usage, and have workers use it rather than repeating
+ad hoc commands. Keep secrets, client-specific values and one-off state out
+of utilities; pass those as arguments or environment variables.
+
 If you used a custom session or state directory, pass the same environment
 to the utility scripts:
 
@@ -346,13 +358,18 @@ variables, check command and install hint.
 
 ## Artefacts and runtime state
 
-Files you deliberately want to keep in the repository, such as example
-outputs, screenshots or recordings, belong in
-[`artefacts/`](artefacts/README.md).
+Use [`artefacts/`](artefacts/README.md) for deliberate, reusable,
+non-sensitive data, example outputs, screenshots, recordings and evaluation
+evidence. Runtime deliverables, logs and heartbeats remain under
+`.tmux-agentic-orchestrator/artifacts/` and `.tmux-agentic-orchestrator/`
+state.
 
-Runtime output under `.tmux-agentic-orchestrator/` stays ignored by Git.
-Review it for credentials, personal data, client material and private
-configuration before copying any of it into `artefacts/`.
+Contents of `artefacts/` are gitignored by default, except
+`artefacts/README.md`, so local data does not accidentally publish. Only
+deliberately reviewed non-sensitive files should be force-added or
+published. Never put credentials, tokens, private keys, personal data or
+client-confidential material in `artefacts/`; secure values belong only in a
+local `.env` file or an approved secret manager.
 
 ## Troubleshooting
 

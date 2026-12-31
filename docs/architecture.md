@@ -39,6 +39,10 @@ CLIs, API shapes or credentials.
   launch command construction.
 - `utils/send-task.sh` — file-pointer task dispatch with chunked tmux paste.
 - `utils/status.sh` — status/heartbeat sweep with provider per role.
+- Repeatable manual sequences belong in small tested utilities under
+  `utils/`, with documented usage, rather than repeated ad hoc commands.
+  Secrets, client-specific values and one-off state stay out of utilities
+  and are passed as arguments or environment variables.
 - `ensure-workers.sh` — idempotent missing-window recovery, pane-scoped only.
 - `restart-worker.sh` — pane-scoped restart for one exact role, using the
   persisted provider selection.
@@ -110,6 +114,13 @@ Dispatch files are the source of truth for task bodies and record the
 worker's provider. Tmux paste carries only a pointer, avoiding truncation
 and terminal flooding.
 
+`artefacts/` is for deliberate, reusable, non-sensitive data, example
+outputs, screenshots, recordings and evaluation evidence. Runtime
+deliverables, logs and heartbeats remain in the state directory above.
+`artefacts/` contents are gitignored by default except
+`artefacts/README.md`; only deliberately reviewed non-sensitive files
+should be force-added or published.
+
 ## Safety boundaries
 
 - Bootstrap checks only selected providers and lists missing components.
@@ -119,7 +130,12 @@ and terminal flooding.
 - Bootstrap never silently installs system packages and never runs remote
   provider installers automatically. Provider CLIs are installed manually
   from official docs, or the API fallback is used.
-- Secrets come from environment variables only and are never printed.
+- Secure values come only from a local `.env` file or an approved secret
+  manager and are never printed. `.env` and `.env.*` are gitignored except
+  `.env.example`, which contains names and empty placeholders only; verify
+  with `git check-ignore .env` before relying on that protection.
+- Credentials, tokens, private keys, and personal or client-confidential
+  data never belong in artefacts, prompts, dispatches, utilities or docs.
 - Restart/ensure operations resolve exact session/window/pane targets and
   abort rather than targeting the current pane.
 
