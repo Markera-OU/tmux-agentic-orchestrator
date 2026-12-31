@@ -14,19 +14,13 @@ Topology is fixed: **one orchestrator and exactly four workers**.
 | `ai-engineer` | Models, agents, evaluation, safety |
 | `qa` | Test strategy, verification, release evidence |
 
-This is an independent Z21/Markera proof artefact extracted from a private
-tmux orchestrator framework. It is internal proof, not customer work. Grok is
-the headline route because the artefact supports Z21's SpaceXSI/xAI partner
-evidence, but the runtime itself is generic and provider-neutral.
+Each role runs in its own tmux window with a role prompt from `prompts/`.
+The orchestrator dispatches task files to workers, workers write their
+output and status under a local state directory, and you can attach to the
+tmux session at any time to watch or intervene.
 
-The operating narrative is simple: **tmux-agentic-orchestrator is the
-runtime**, [Pankow](https://pankow.ai) is the control plane where multiple
-agents and workflows stay accountable on one board, and **Z21** is the
-transformation practice that designs and deploys this way of working.
-
-> Not affiliated with or endorsed by xAI, SpaceXSI, SpaceX, Grok, Anthropic,
-> Claude, OpenAI or Codex. Provider names are used only to describe
-> compatibility with those products.
+Provider names describe compatibility only. This project is not affiliated
+with or endorsed by xAI, Anthropic or OpenAI.
 
 ## Prerequisites
 
@@ -330,9 +324,9 @@ variables, check command and install hint.
 
 ## Artefacts and runtime state
 
-Curated public evidence belongs in [`artefacts/`](artefacts/README.md):
-demo evidence, evaluation outputs, screenshots and recordings that have
-been deliberately reviewed for publication.
+Files you deliberately want to keep in the repository, such as example
+outputs, screenshots or recordings, belong in
+[`artefacts/`](artefacts/README.md).
 
 Runtime output under `.tmux-agentic-orchestrator/` stays ignored by Git.
 Review it for credentials, personal data, client material and private

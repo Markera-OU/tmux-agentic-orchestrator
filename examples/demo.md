@@ -1,7 +1,7 @@
 # Synthetic demo
 
-Goal: prove the fixed 1+4 topology, provider selection, dispatch, status and
-evidence loop without customer data or a live provider key.
+Runs the fixed 1+4 topology, provider selection, dispatch and status
+without a live provider key.
 
 ## Mock demo (default shape, no key or CLI)
 
@@ -18,7 +18,7 @@ tmux attach -t tmux-agentic-orchestrator
 
 ## Mixed-provider demo
 
-Grok stays the default and headline provider; override individual roles:
+Grok is the default provider. Override individual roles like this:
 
 ```bash
 ./bootstrap.sh --dry-run \
@@ -40,7 +40,7 @@ For live mixed execution, install each selected provider's official CLI or
 set its API key/model environment variables, then run the same bootstrap
 without `TMUX_AGENTIC_ORCH_MOCK=1`. Bootstrap checks only the selected providers.
 
-Expected evidence:
+Expected result:
 
 - Five tmux windows: orchestrator, frontend-engineer, backend-engineer,
   ai-engineer, qa.

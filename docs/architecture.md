@@ -38,7 +38,7 @@ CLIs, API shapes or credentials.
 
 One repo, provider adapters. Separate provider forks would duplicate the
 core and drift; adapters keep bootstrap/dispatch/status/QA fixes in one
-place while Grok remains the default and headline route.
+place. Grok is the default provider.
 
 ```text
 providers/
@@ -82,7 +82,7 @@ sourced.
 Mixed example: orchestrator and QA on Grok, frontend on Anthropic, backend
 on OpenAI, AI engineer on Grok.
 
-## State and evidence
+## State and output
 
 Runtime state is local and gitignored:
 
@@ -90,7 +90,7 @@ Runtime state is local and gitignored:
 .tmux-agentic-orchestrator/
 ├── providers.conf  # persisted provider per role
 ├── dispatches/     # task files sent to workers
-├── artifacts/      # worker deliverables and evidence
+├── artifacts/      # worker deliverables
 ├── logs/           # local logs
 └── status/         # heartbeat JSON per role, including provider
 ```
@@ -111,8 +111,6 @@ and terminal flooding.
 - Secrets come from environment variables only and are never printed.
 - Restart/ensure operations resolve exact session/window/pane targets and
   abort rather than targeting the current pane.
-- Private prompts, memory, state, reports, artifacts, MCP config, vendor
-  code and personal paths from the source repo are excluded.
 
 ## Supported platforms
 
